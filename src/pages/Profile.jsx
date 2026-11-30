@@ -8,6 +8,7 @@ import MovieCard from '../components/MovieCard'
 import TasteProfile from '../components/TasteProfile'
 import { Loader, ErrorBox } from '../components/Status'
 import Avatar from '../components/Avatar'
+import DevBadge from '../components/DevBadge'
 
 const TABS = [
   { key: 'taste', label: 'Профиль вкуса' },
@@ -57,7 +58,7 @@ export default function Profile() {
         <Avatar userId={user.id} name={profile?.username || user.email}
                 version={profile?.avatar_version} size={64} />
         <div>
-          <b>{profile?.username || user.email}</b>
+          <b>{profile?.username || user.email}</b><DevBadge userId={user.id} />
           <p className="muted">{user.email}</p>
         </div>
         <Link to="/settings" className="btn outline">Редактировать профиль</Link>

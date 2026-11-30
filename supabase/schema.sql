@@ -606,3 +606,120 @@ create policy "avatar delete own" on storage.objects for delete to authenticated
   using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
 
 notify pgrst, 'reload schema';
+-- ========== РОЛЬ РАЗРАБОТЧИКА ==========
+create table if not exists public.developers (
+  user_id    uuid primary key references public.profiles(id) on delete cascade,
+  title      text not null default 'Автор',
+  created_at timestamptz not null default now()
+);
+alter table public.developers enable row level security;
+drop policy if exists "developers readable" on public.developers;
+create policy "developers readable" on public.developers for select using (true);
+revoke insert, update, delete on public.developers from anon, authenticated;
+
+create or replace function public.is_dev() returns boolean
+language sql security definer stable set search_path = public as $$
+  select exists (select 1 from public.developers where user_id = auth.uid())
+$$;
+
+-- журнал действий разработчика (напрямую недоступен никому)
+create table if not exists public.dev_log (
+  id         bigint generated always as identity primary key,
+  dev_id     uuid references public.profiles(id) on delete set null,
+  action     text not null,
+  details    json,
+  created_at timestamptz not null default now()
+);
+alter table public.dev_log enable row level security;
+revoke all on public.dev_log from anon, authenticated;
+
+-- ========== ФУНКЦИИ РАЗРАБОТЧИКА (каждая проверяет роль) ==========
+create or replace function public.dev_stats() returns json
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_dev() then raise exception 'Нет доступа'; end if;
+  return json_build_object(
+    'users',         (select count(*) from public.profiles),
+    'ratings',       (select count(*) from public.ratings),
+    'reviews',       (select count(*) from public.reviews),
+    'favorites',     (select count(*) from public.favorites),
+    'watchlist',     (select count(*) from public.watchlist),
+    'friendships',   (select count(*) from public.friendships where status = 'accepted'),
+    'rooms',         (select count(*) from public.roulette_rooms),
+    'messages',      (select count(*) from public.room_messages),
+    'movies',        (select count(*) from public.movies),
+    'with_poster',   (select count(*) from public.movies where poster_url is not null),
+    'with_trailer',  (select count(*) from public.movies where trailer_youtube_id is not null),
+    'with_title_ru', (select count(*) from public.movies where title_ru is not null),
+    'signups', (select coalesce(json_agg(x order by x.d), '[]'::json)
+                from (select created_at::date as d, count(*) as n
+                      from public.profiles
+                      where created_at > now() - interval '14 days'
+                      group by 1) x),
+    'top_rated', (select coalesce(json_agg(t), '[]'::json)
+                  from (select m.movie_id, m.title, m.title_ru,
+                               count(*) as n, round(avg(r.rating), 2) as average
+                        from public.ratings r
+                        join public.movies m on m.movie_id = r.movie_id
+                        group by m.movie_id, m.title, m.title_ru
+                        order by n desc, average desc
+                        limit 5) t)
+  );
+end $$;
+
+create or replace function public.dev_delete_review(rid bigint) returns void
+language plpgsql security definer set search_path = public as $$
+declare r public.reviews;
+begin
+  if not public.is_dev() then raise exception 'Нет доступа'; end if;
+  delete from public.reviews where id = rid returning * into r;
+  if not found then raise exception 'Сообщение не найдено'; end if;
+  insert into public.dev_log (dev_id, action, details)
+  values (auth.uid(), 'delete_review',
+          json_build_object('review_id', rid, 'author', r.author_name, 'text', left(r.body, 120)));
+end $$;
+
+create or replace function public.dev_update_movie(
+  mid integer, new_title_ru text, new_overview_ru text, new_poster_url text, new_trailer text
+) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_dev() then raise exception 'Нет доступа'; end if;
+  new_title_ru    := nullif(btrim(coalesce(new_title_ru, '')), '');
+  new_overview_ru := nullif(btrim(coalesce(new_overview_ru, '')), '');
+  new_poster_url  := nullif(btrim(coalesce(new_poster_url, '')), '');
+  new_trailer     := nullif(btrim(coalesce(new_trailer, '')), '');
+  if new_poster_url is not null and new_poster_url !~ '^https://' then
+    raise exception 'Ссылка на постер должна начинаться с https://';
+  end if;
+  if new_trailer is not null and new_trailer !~ '^[A-Za-z0-9_-]{11}$' then
+    raise exception 'ID видео YouTube состоит из 11 символов';
+  end if;
+  update public.movies
+     set title_ru = new_title_ru, overview_ru = new_overview_ru,
+         poster_url = new_poster_url, trailer_youtube_id = new_trailer
+   where movie_id = mid;
+  if not found then raise exception 'Фильм не найден'; end if;
+  insert into public.dev_log (dev_id, action, details)
+  values (auth.uid(), 'update_movie', json_build_object('movie_id', mid));
+end $$;
+
+create or replace function public.dev_recent_log()
+returns table (id bigint, dev_name text, action text, details json, created_at timestamptz)
+language sql security definer stable set search_path = public as $$
+  select l.id, p.username, l.action, l.details, l.created_at
+  from public.dev_log l
+  left join public.profiles p on p.id = l.dev_id
+  where public.is_dev()
+  order by l.id desc
+  limit 15
+$$;
+
+revoke all on function public.is_dev(), public.dev_stats(), public.dev_delete_review(bigint),
+  public.dev_update_movie(integer, text, text, text, text), public.dev_recent_log()
+  from public, anon;
+grant execute on function public.is_dev(), public.dev_stats(), public.dev_delete_review(bigint),
+  public.dev_update_movie(integer, text, text, text, text), public.dev_recent_log()
+  to authenticated;
+
+notify pgrst, 'reload schema';

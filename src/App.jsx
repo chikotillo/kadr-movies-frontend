@@ -16,6 +16,7 @@ import { APP_NAME } from './config'
 import Friends from './pages/Friends'
 import RouletteRoom from './pages/RouletteRoom'
 import Settings from './pages/Settings'
+import DevPanel from './pages/DevPanel'
 
 const TITLES = {
   '/catalog': 'Каталог', '/community': 'Сообщество', '/taste': 'Настрой вкус',
@@ -63,6 +64,7 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
           <Route path="/friends" element={<Friends />} />
           <Route path="/roulette/room/:code" element={<RouletteRoom />} />
+            <Route path="/dev" element={<DevPanel />} />
           <Route path="/settings" element={<Settings />} />
         </Routes>
       </main>

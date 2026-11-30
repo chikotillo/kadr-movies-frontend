@@ -5,9 +5,11 @@ import { APP_NAME } from '../config'
 import SearchBox from './SearchBox'
 import FriendsBadge from './FriendsBadge'
 import Avatar from './Avatar'
+import { useDev } from '../context/DevContext'
 
 export default function Navbar() {
   const { user, profile, signOut } = useAuth()
+      const { isDev } = useDev()
   const [open, setOpen] = useState(false)
   const name = profile?.username || user?.email || '?'
 
@@ -43,6 +45,7 @@ export default function Navbar() {
         {user ? (
           <>
             <NavLink to="/friends">Друзья<FriendsBadge /></NavLink>
+              {isDev && <NavLink to="/dev">Разработчик</NavLink>}
             <NavLink to="/profile" className="user-link">
               <Avatar userId={user.id} name={name} version={profile?.avatar_version} size={26} />Кабинет
             </NavLink>

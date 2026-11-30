@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { loadMessages, sendMessage, subscribeChat } from '../services/chatApi'
 import Avatar from './Avatar'
+import DevBadge from './DevBadge'
 
 const time = (iso) =>
   new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
@@ -72,7 +73,7 @@ export default function RoomChat({ roomId }) {
             <div key={m.id} className={mine ? 'msg mine' : 'msg'}>
               {!mine && <Avatar userId={m.user_id} name={m.author_name} size={28} />}
               <div className="msg-bubble">
-                {!mine && <b className="msg-name">{m.author_name}</b>}
+                {!mine && <b className="msg-name">{m.author_name}<DevBadge userId={m.user_id} /></b>}
                 <span className="msg-text">{m.body}</span>
                 <small className="msg-time">{time(m.created_at)}</small>
               </div>
