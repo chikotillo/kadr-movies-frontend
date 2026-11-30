@@ -6,6 +6,7 @@ import { AuthProvider } from './context/AuthContext.jsx'
 import { ToastProvider } from './context/ToastContext.jsx'
 import { DevProvider } from './context/DevContext.jsx'
 import './index.css'
+import './extras.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <BrowserRouter>
